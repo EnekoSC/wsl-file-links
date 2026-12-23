@@ -24,7 +24,7 @@ const decoded = new Map<string, Promise<Picture | undefined>>()
 async function decode($: EngineInterface, path: string, columns: number, rows: number) {
   const ran = await $.process.run(
     ['bash', '-c', DECODE, 'wsl-image-hover', path, String(columns), String(rows)],
-    { timeoutMs: 8000 },
+    { timeoutMs: 20_000 },
   )
   if (ran.exitCode !== 0) throw new Error(ran.stderr)
 
@@ -39,7 +39,12 @@ async function load($: EngineInterface, path: string, columns: number, rows: num
   const key = `${path}\n${stat.mtimeMs}\n${stat.size}\n${columns}x${rows}`
   let picture = decoded.get(key)
   if (!picture) {
-    picture = decode($, path, columns, rows).catch(() => undefined)
+    picture = decode($, path, columns, rows).catch(() => {
+      // Not kept: the next drawing tries again.
+      decoded.delete(key)
+
+      return undefined
+    })
     decoded.set(key, picture)
     if (decoded.size > 60) decoded.delete(decoded.keys().next().value!)
   }
@@ -107,11 +112,11 @@ export const register: Register = on => {
             <Client key={`${CHIP}${path}`} module="./chip.tsx" props={{ label: label(path) }} />
           </Box>
         ) : (
-          <Box key={`image:${path}`} marginLeft={2} width={lineWidth}>
+          <Box key={`image:${path}`} marginLeft={2} width={picture ? lineWidth : undefined}>
             <Button key={`open:${path}`} plain dimColor onPress={() => openInWindows($, path)}>
               {label(path)}
             </Button>
-            {!picture && <Text dimColor> (no preview)</Text>}
+            {!picture && <Text dimColor wrap="truncate-end"> (no preview)</Text>}
             {picture && (
               <Box
                 position="absolute"

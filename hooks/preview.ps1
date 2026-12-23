@@ -131,7 +131,11 @@ $timer.add_Tick({
   if (-not $lines[1]) { Hide-Window; return }
   if ($lines[1] -eq $script:path) { return }
   try {
-    $image = Open-Picture $lines[1]
+    # A file still being written, or a slow answer from WSL, is read again.
+    for ($try = 1; ; $try++) {
+      try { $image = Open-Picture $lines[1]; break } catch { if ($try -ge 4) { throw } }
+      Start-Sleep -Milliseconds (150 * $try)
+    }
     $script:scale = [HoverWindow]::ScaleAt($at)
     $place = Get-Place $image $at $script:scale
     $old = $box.Image; $box.Image = $image

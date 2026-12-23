@@ -3,10 +3,16 @@
 import type { EngineInterface } from 'claude-code'
 
 const REPEAT_MS = 400
+// One failure is taken for a hiccup (a busy machine, a file still being written) and tried again.
+// The cells stand in for a while only after several in a row, or for a file Windows cannot read.
+const MAX_MISSES = 3
+const REST_MS = 60_000
 
 let isAllowed: boolean | undefined
 let orders: string | undefined // the file the running program reads, once ready
 let isRunning = false
+let misses = 0 // starts in a row that never got ready
+let isResting = false
 let count = 0
 let sent = { path: '', at: 0 }
 let wanted = '' // the path under the pointer, '' for none
@@ -24,10 +30,19 @@ export async function canShow($: EngineInterface) {
 }
 
 /** Whether `path` shows in a window; else the terminal draws it in cells. */
-export const isWindowed = (path: string) => isAllowed === true && !failed.has(path)
+export const isWindowed = (path: string) => isAllowed === true && !isResting && !failed.has(path)
+
+/** Draws again now, and once more when `REST_MS` is over and `end` has run. */
+function rest($: EngineInterface, end: () => void) {
+  $.ui.invalidate('ui.render')
+  void $.clock.sleep(REST_MS).then(() => {
+    end()
+    $.ui.invalidate('ui.render')
+  }, end)
+}
 
 async function run($: EngineInterface) {
-  if (isRunning) return
+  if (isRunning || isResting) return
   isRunning = true
   let said = ''
   let wasReady = false
@@ -48,12 +63,16 @@ async function run($: EngineInterface) {
           const { stdout } = await $.process.run(['wslpath', '-u', line.slice(6)])
           orders = stdout.trim()
           wasReady = true
+          misses = 0
           if (wanted) send($, wanted)
         } else if (line.startsWith('failed ')) {
           // This one goes to the cells, which read more formats.
-          failed.add(sent.path)
+          const { path } = sent
           $.ui.log(`wsl-image-hover: ${line}`, { to: 'debug' })
-          $.ui.invalidate('ui.render')
+          if (path && !failed.has(path)) {
+            failed.add(path)
+            rest($, () => failed.delete(path))
+          }
         } else if (line !== '.' && line !== '') $.ui.log(`wsl-image-hover: ${line}`, { to: 'debug' })
       }
     }
@@ -63,10 +82,14 @@ async function run($: EngineInterface) {
   orders = undefined
   isRunning = false
   sent = { path: '', at: 0 }
-  if (!wasReady) {
-    isAllowed = false
-    $.ui.invalidate('ui.render')
-  }
+  if (wasReady) return
+  misses++
+  if (misses < MAX_MISSES) return run($)
+  isResting = true
+  rest($, () => {
+    isResting = false
+    misses = 0
+  })
 }
 
 function send($: EngineInterface, path: string) {

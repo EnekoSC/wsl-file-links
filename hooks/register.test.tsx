@@ -83,3 +83,48 @@ test('under WSL the pointer on a name shows its file in a window', async ($, on)
   end()
   await ui.unmount()
 })
+
+test('a window that fails to start once is started again', async ($, on) => {
+  const wrote: string[] = []
+  const ran: string[] = []
+  let starts = 0
+  let end = () => {}
+  const ended = new Promise<void>(resolve => (end = resolve))
+  on('env.get', (_, e) => ({ value: { HOME: '/home/u', WSL_DISTRO_NAME: 'U' }[e.name as 'HOME'] }))
+  on('session.cwd', () => ({ value: '/w' }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: 9, mtimeMs: 1, isLink: false } }))
+  on('fs.write', (_, e) => {
+    wrote.push(e.text)
+
+    return { value: undefined }
+  })
+  on('process.run', (_, e) => {
+    ran.push(e.argv.join(' '))
+
+    return { value: { exitCode: 0, stdout: e.argv[1] === '-u' ? '/t/order.txt\n' : 'W:\\a.png\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('process.spawn', async function* () {
+    starts++
+    if (starts === 1) return { value: { code: 1, signal: null } }
+    yield { stream: 'stdout' as const, text: 'ready C:\\t.txt\r\n' }
+    await ended
+
+    return { value: { code: 0, signal: null } }
+  })
+  // Each turn is a round trip to the drawing, which lets the mod's own calls through.
+  const until = async (isDone: () => boolean | undefined) => {
+    for (let i = 0; i < 5 && !isDone(); i++) await ui.find({ type: 'Client' })
+  }
+  const ui = await $.ui.mount({
+    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    requestId: 'm', props: { text: 'see /w/a.png', isFirstOfReply: true },
+  })
+  expect(await ui.find({ type: 'Raster' })).toBeUndefined()
+  const at = { in: 'chip:/w/a.png', x: 0, y: 0 } as const
+  await ui.pointer({ ...at, type: 'enter' })
+  await until(() => wrote.at(-1)?.includes('W:\\a.png'))
+  expect(wrote.at(-1)).toContain('W:\\a.png')
+  expect(starts).toBe(2)
+  end()
+  await ui.unmount()
+})
