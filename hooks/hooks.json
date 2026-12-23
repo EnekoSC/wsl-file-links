@@ -1,1 +1,18 @@
-{ "modules": ["./register.tsx"] }
+{
+  "modules": [
+    "./register.tsx"
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 5,
+            "command": "[ -z \"$CLAUDE_ENV_FILE\" ] || echo '[ \"$FORCE_HYPERLINK\" != wsl-image-hover ] || unset FORCE_HYPERLINK' >> \"$CLAUDE_ENV_FILE\""
+          }
+        ]
+      }
+    ]
+  }
+}

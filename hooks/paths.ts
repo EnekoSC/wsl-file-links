@@ -12,6 +12,20 @@ const decode = (s: string) => {
   }
 }
 
+/** A path as a reply writes it, made absolute; undefined for a web address or a network one. */
+export function absolute(raw: string, cwd: string, home: string, isLink = false): string | undefined {
+  let p = raw.trim()
+  if (/^file:\/\//i.test(p)) p = decode(p.replace(/^file:\/\/(localhost)?/i, ''))
+  else if (isLink) p = decode(p)
+  if (p === '' || p.startsWith('#') || /^[a-z][a-z0-9+.-]+:/i.test(p) || /^[/\\]{2}/.test(p)) return undefined
+  const drive = /^([a-z]):[\\/](.*)$/i.exec(p)
+  if (drive) return `/mnt/${drive[1]!.toLowerCase()}/${drive[2]!.replace(/\\/g, '/')}`
+  if (p === '~') return home
+  if (p.startsWith('~/')) return home + p.slice(1)
+
+  return p.startsWith('/') ? p : `${cwd}/${p.replace(/^\.\//, '')}`
+}
+
 /** The image paths a reply names, absolute, in order, each once. */
 export function imagePaths(text: string, cwd: string, home: string): string[] {
   const hits: { at: number; raw: string; isLink: boolean }[] = []
@@ -27,15 +41,8 @@ export function imagePaths(text: string, cwd: string, home: string): string[] {
   }
   const out = new Set<string>()
   for (const { raw, isLink } of hits.sort((a, b) => a.at - b.at)) {
-    let p = raw.trim()
-    if (/^file:\/\//i.test(p)) p = decode(p.replace(/^file:\/\/(localhost)?/i, ''))
-    else if (isLink) p = decode(p)
-    if (/^[a-z][a-z0-9+.-]+:\/\//i.test(p) || p.startsWith('//')) continue
-    const drive = /^([a-z]):[\\/](.*)$/i.exec(p)
-    if (drive) p = `/mnt/${drive[1]!.toLowerCase()}/${drive[2]!.replace(/\\/g, '/')}`
-    else if (p.startsWith('~/')) p = home + p.slice(1)
-    else if (!p.startsWith('/')) p = `${cwd}/${p.replace(/^\.\//, '')}`
-    out.add(p)
+    const p = absolute(raw, cwd, home, isLink)
+    if (p !== undefined) out.add(p)
   }
 
   return [...out]

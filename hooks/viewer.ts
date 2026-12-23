@@ -22,11 +22,17 @@ const failed = new Set<string>()
 
 /** Whether this session shows windows: under WSL, on this machine's own screen. */
 export async function canShow($: EngineInterface) {
+  await lookForWindows($)
+  if (isAllowed) void run($)
+}
+
+export async function lookForWindows($: EngineInterface) {
   if (isAllowed === undefined) {
     const [distro, ssh] = await Promise.all([$.env.get('WSL_DISTRO_NAME'), $.env.get('SSH_CONNECTION')])
     isAllowed = distro !== undefined && ssh === undefined
   }
-  if (isAllowed) void run($)
+
+  return isAllowed
 }
 
 /** Whether `path` shows in a window; else the terminal draws it in cells. */

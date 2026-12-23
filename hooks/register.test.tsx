@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { linkPaths, pathOf } from './links'
 import { imagePaths } from './paths'
 
 test('finds the paths a reply names', () => {
@@ -9,6 +10,27 @@ test('finds the paths a reply names', () => {
   expect(at('file:///x/a.png C:\\t\\b.PNG')).toEqual(['/x/a.png', '/mnt/c/t/b.PNG'])
   expect(at('https://x.com/a.png [z](https://x.com/b.png)')).toEqual([])
   expect(at('/x/a.png and /x/a.png; a.png.bak')).toEqual(['/x/a.png'])
+})
+
+test('makes links of the folders and images that are there, and of nothing else', async () => {
+  const dirs = ['/w/hooks', '/w/src', '/home/u/a b', '/mnt/c/Users', '/tmp', '/w/a(1)']
+  const strip = (p: string) => p.replace(/\/$/, '')
+  const linked = async (text: string) => (await linkPaths(text, '/w', '/home/u', async p =>
+    dirs.includes(strip(p)) ? 'dir' : /(?:a|b)\.(?:png|txt)$/.test(p) ? 'file' : undefined)).text
+  expect(await linked('In `hooks/`, see /tmp.')).toBe('In [`hooks/`](file:///w/hooks/), see [/tmp](file:///tmp).')
+  expect(await linked('- **src/** and `~/a b`')).toBe('- **[src/](file:///w/src/)** and [`~/a b`](file:///home/u/a%20b)')
+  expect(await linked('C:\\Users, `a.png` or ./b.png')).toBe('[C:\\Users](file:///mnt/c/Users), [`a.png`](file:///w/a.png) or [./b.png](file:///w/b.png)')
+  expect(await linked('[the code](src/) [x](a.txt)')).toBe('[the code](file:///w/src/) [x](a.txt)')
+  expect(await linked('| `src/` | /tmp |')).toBe('| [`src/`](file:///w/src/) | [/tmp](file:///tmp) |')
+  for (const same of [
+    'and/or `cd src/` hooks `src` b.txt / . https://x.com/src/ <https://x.com/tmp> x@y.z:/tmp',
+    '```bash\ncd /tmp\n```', '- a\n  ```\n  cd /tmp\n  ```', 'a\n\n    cd /tmp', '~~~\n/tmp\n```\n/tmp\n~~~', '[r]: /tmp',
+  ]) expect(await linked(same)).toBe(same)
+  expect(await linked('```\n/tmp\n```\n/tmp')).toBe('```\n/tmp\n```\n[/tmp](file:///tmp)')
+  const { text, hrefs } = await linkPaths('`a(1)/`', '/w', '/home/u', async () => 'dir')
+  expect(text).toBe('[`a(1)/`](file:///w/a%281%29/)')
+  expect(pathOf(hrefs[0]!)).toBe('/w/a(1)/')
+  expect(pathOf('https://x.com')).toBeUndefined()
 })
 
 test('draws a hidden preview and opens on press', async ($, on) => {
@@ -126,5 +148,47 @@ test('a window that fails to start once is started again', async ($, on) => {
   expect(wrote.at(-1)).toContain('W:\\a.png')
   expect(starts).toBe(2)
   end()
+  await ui.unmount()
+})
+
+test('a click on a folder named in a reply opens it in Windows', async ($, on) => {
+  const ran: string[] = []
+  const env: Record<string, string | undefined> = { HOME: '/home/u', WSL_DISTRO_NAME: 'U' }
+  on('env.get', (_, e) => ({ value: env[e.name] }))
+  on('env.set', (_, e) => {
+    env[e.name] = e.value
+
+    return { value: {} }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: '/w' }))
+  on('fs.stat', () => ({ value: { kind: 'dir', size: 0, mtimeMs: 1, isLink: false } }))
+  on('process.run', (_, e) => {
+    ran.push(e.argv.join(' '))
+
+    return { value: { exitCode: 0, stdout: 'W:\\src\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({
+    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    requestId: 'm', props: { text: 'It is in `src/`.', isFirstOfReply: true },
+  })
+  await ui.press({ key: 'reply', link: { href: 'file:///w/src/' } })
+  expect(ran).toEqual(['wslpath -w /w/src/', 'explorer.exe W:\\src'])
+  await ui.unmount()
+})
+
+test('where links are off by choice the reply is left as it is', async ($, on) => {
+  const env: Record<string, string> = { HOME: '/home/u', WSL_DISTRO_NAME: 'U', FORCE_HYPERLINK: '0' }
+  on('env.get', (_, e) => ({ value: env[e.name] }))
+  on('session.cwd', () => ({ value: '/w' }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('fs.stat', () => ({ value: { kind: 'dir', size: 0, mtimeMs: 1, isLink: false } }))
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({
+    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    requestId: 'm', props: { text: 'It is in `src/`.', isFirstOfReply: true },
+  })
+  expect(await ui.find({ key: 'reply' })).toBeUndefined()
   await ui.unmount()
 })

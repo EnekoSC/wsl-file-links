@@ -1,9 +1,10 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
+import { linkPaths, pathOf } from './links'
 import { imagePaths } from './paths'
 import { toCells } from './pixels'
 import type { Picture } from './pixels'
-import { canShow, hide, isWindowed, show } from './viewer'
+import { canShow, hide, isWindowed, lookForWindows, show } from './viewer'
 
 const MAX_IMAGES = 8
 const MAX_BYTES = 50 * 1024 * 1024
@@ -63,6 +64,43 @@ async function openInWindows($: EngineInterface, path: string) {
   }
 }
 
+/** The tree from `next` with the engine's own drawing replaced, and what other mods put around it kept. */
+function replaceEngine(drawn: RenderElement, mine: RenderElement): RenderElement {
+  let isReplaced = false
+  const walk = (node: unknown): unknown => {
+    if (isReplaced || node === null || typeof node !== 'object') return node
+    if (Array.isArray(node)) return node.map(walk)
+    const element = node as { type?: unknown; children?: unknown }
+    if (element.type === 'engine') {
+      isReplaced = true
+
+      return mine
+    }
+
+    return Array.isArray(element.children) ? { ...element, children: element.children.map(walk) } : node
+  }
+  const out = walk(drawn) as RenderElement
+
+  return isReplaced ? out : drawn
+}
+
+// Where Claude Code does not know the terminal (tmux, herdr) it writes a link's address beside it and
+// takes no click on it, unless this variable is set. The value is this mod's own: the SessionStart
+// hook in hooks.json unsets that one for the commands Claude runs, and a person's own setting stands.
+const LINKS_ON = 'wsl-image-hover'
+
+async function turnLinksOn($: EngineInterface) {
+  if ((await lookForWindows($)) && (await $.env.get('FORCE_HYPERLINK')) === undefined) {
+    await $.env.set('FORCE_HYPERLINK', LINKS_ON)
+  }
+}
+
+async function hasLinks($: EngineInterface) {
+  const value = await $.env.get('FORCE_HYPERLINK')
+
+  return value !== undefined && value !== '0' && value !== 'false'
+}
+
 const CHIP = 'chip:'
 
 function label(path: string) {
@@ -72,6 +110,12 @@ function label(path: string) {
 }
 
 export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await turnLinksOn($).catch(() => undefined)
+
+    return next(e)
+  })
+
   on('ui.message', async ($, e, next) => {
     if (!e.element.startsWith(CHIP)) return next(e)
     const path = e.element.slice(CHIP.length)
@@ -86,8 +130,37 @@ export const register: Register = on => {
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (e.surface !== 'terminal') return next(e)
     const home = (await $.env.get('HOME')) ?? ''
-    const paths = imagePaths(e.props.text, await $.session.cwd(), home)
-    if (paths.length === 0) return next(e)
+    const cwd = await $.session.cwd()
+    const { Box, Button, Client, Markdown, Raster, Text } = $.ui.resolve(e)
+
+    // The reply as the engine draws it, or with its folders and images as links.
+    const drawReply = async () => {
+      const drawn = await next(e)
+      if (e.props.isSummary || !(await lookForWindows($)) || !(await hasLinks($))) return drawn
+      const { text, hrefs } = await linkPaths(e.props.text, cwd, home, async path =>
+        (await $.fs.stat(path).catch(() => undefined))?.kind)
+      if (hrefs.length === 0) return drawn
+
+      return replaceEngine(drawn, (
+        <Box flexDirection="row">
+          <Box minWidth={2} flexShrink={0}>{e.props.isFirstOfReply && <Text color="text">●</Text>}</Box>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+            <Markdown
+              key="reply"
+              text={text}
+              pressableLinks={hrefs.slice(0, 256)}
+              onLinkPress={async ({ href }) => {
+                const path = pathOf(href)
+                if (path) await openInWindows($, path)
+              }}
+            />
+          </Box>
+        </Box>
+      ))
+    }
+
+    const paths = imagePaths(e.props.text, cwd, home)
+    if (paths.length === 0) return drawReply()
 
     await canShow($)
     const wanted = paths.slice(0, MAX_IMAGES)
@@ -100,13 +173,11 @@ export const register: Register = on => {
     const rows = Math.max(8, Math.min(MAX_ROWS, (e.viewport?.rows ?? 34) - 14))
     const loaded = await Promise.all(wanted.map(p => load($, p, columns, rows)))
     const images = loaded.filter(one => one !== undefined)
-    if (images.length === 0) return next(e)
-
-    const { Box, Button, Client, Raster, Text } = $.ui.resolve(e)
+    if (images.length === 0) return drawReply()
 
     return (
       <Box flexDirection="column">
-        {await next(e)}
+        {await drawReply()}
         {images.map(({ path, picture }) => isWindowed(path) ? (
           <Box marginLeft={2} width={lineWidth}>
             <Client key={`${CHIP}${path}`} module="./chip.tsx" props={{ label: label(path) }} />
