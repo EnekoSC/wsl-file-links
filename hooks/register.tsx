@@ -1,6 +1,7 @@
 import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import { linkPaths, pathOf } from './links'
+import { openInWindows } from './open'
 import { imagePaths } from './paths'
 import { toCells } from './pixels'
 import type { Picture } from './pixels'
@@ -51,17 +52,6 @@ async function load($: EngineInterface, path: string, columns: number, rows: num
   }
 
   return { path, picture: await picture }
-}
-
-async function openInWindows($: EngineInterface, path: string) {
-  try {
-    const { exitCode, stdout } = await $.process.run(['wslpath', '-w', path])
-    if (exitCode !== 0) throw new Error('wslpath')
-    // explorer.exe exits 1 even when it opens the file.
-    await $.process.run(['explorer.exe', stdout.trim()])
-  } catch {
-    $.ui.toast(`Could not open ${path}`)
-  }
 }
 
 /** The tree from `next` with the engine's own drawing replaced, and what other mods put around it kept. */
@@ -133,7 +123,7 @@ export const register: Register = on => {
     const cwd = await $.session.cwd()
     const { Box, Button, Client, Markdown, Raster, Text } = $.ui.resolve(e)
 
-    // The reply as the engine draws it, or with its folders and images as links.
+    // The reply as the engine draws it, or with the files and folders it names as links.
     const drawReply = async () => {
       const drawn = await next(e)
       if (e.props.isSummary || !(await lookForWindows($)) || !(await hasLinks($))) return drawn
@@ -149,9 +139,9 @@ export const register: Register = on => {
               key="reply"
               text={text}
               pressableLinks={hrefs.slice(0, 256)}
-              onLinkPress={async ({ href }) => {
+              onLinkPress={({ href }) => {
                 const path = pathOf(href)
-                if (path) await openInWindows($, path)
+                if (path) void openInWindows($, path)
               }}
             />
           </Box>

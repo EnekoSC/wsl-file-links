@@ -6,12 +6,17 @@ A Claude Code mod for WSL. When Claude names image files in a reply, it lists th
   focus and lets clicks through.
 - **Click** a name to open the file in Windows.
 
-It also makes links, in the text of the reply, of the folders and images Claude names that exist:
+It also makes links, in the text of the reply, of the folders and files Claude names that exist. **Click** one:
 
-- **Click** a folder to open it in Windows Explorer, an image to open it in its Windows app. Code blocks
-  are left as they are, and so are paths that are not there.
+- A folder opens in Windows Explorer.
+- A file opens in the program Windows has for its type. Where there is none, Windows asks which to use.
+- For a file that Windows or a common program would run (`.exe`, `.bat`, `.ps1`, `.js`, `.py`, Office files
+  with macros and the like), Windows always asks, so a click never runs it by itself.
 
-It finds PNG, JPEG, WebP, GIF and BMP files by absolute, relative, `~`, `file://` or `C:\` path, up to
+A line number, as in `src/main.ts:12`, is left out: the file opens at its start. Code blocks are left as they
+are, and so are paths that are not there.
+
+The previews are of PNG, JPEG, WebP, GIF and BMP files, by absolute, relative, `~`, `file://` or `C:\` path, up to
 8 per reply.
 
 ## Install
@@ -39,7 +44,7 @@ claude plugin install wsl-image-hover --marketplace EnekoSC/wsl-image-hover
 
 - `powershell.exe` with `hooks/preview.ps1`, one per session with images, using `-ExecutionPolicy Bypass`
   for that process alone. About 80 MB and 1% of a core at rest; it ends after 5 idle minutes.
-- `wslpath`, `explorer.exe` and `ffmpeg`.
+- `wslpath`, `explorer.exe`, `rundll32.exe` (for the question of which program) and `ffmpeg`.
 - It sets `FORCE_HYPERLINK` in Claude Code where nothing did, as terminals Claude Code does not know (tmux,
   herdr) otherwise show a link's address beside it. The commands Claude runs do not get it. To have no
   links, start Claude Code with `FORCE_HYPERLINK=0`.

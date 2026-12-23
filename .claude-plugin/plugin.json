@@ -1,7 +1,7 @@
 {
   "name": "wsl-image-hover",
-  "version": "0.3.0",
-  "description": "Hover an image named in a reply to preview it (a sharp window under WSL); click to open it, or a folder, in Windows",
+  "version": "0.4.0",
+  "description": "Hover an image named in a reply to preview it (a sharp window under WSL); click files and folders to open them in Windows",
   "author": { "name": "Eneko Santa Cruz" },
   "license": "MIT"
 }

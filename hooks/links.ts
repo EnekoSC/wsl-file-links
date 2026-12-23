@@ -1,11 +1,14 @@
 import { absolute } from './paths'
 
-const MAX_STATS = 80
-const IMAGE = /\.(?:png|jpe?g|webp|gif|bmp)$/i
+const MAX_STATS = 120
+// A name alone is looked for only with an extension: `hooks` is more often a word.
+const NAMED = /[/\\]|^[^\n]*\.[\p{L}\p{N}_-]{1,12}$/u
+// The line of a file, as in `a.ts:12`, `a.ts:12:3`, `a.ts:12-20` and `a.ts#L12-L20`.
+const LINE = /(?::\d+(?:[:-]\d+)?|#L\d+(?:-L?\d+)?)$/
 
 // Left to right, whichever starts first: a code span, a link or picture, an address in angle
-// brackets, a bare word with a slash in it. The first three are never searched for a bare path.
-const PIECE = /(?<ticks>`+)(?<code>.*?[^`])\k<ticks>(?!`)|!?\[(?<label>(?:[^[\]]|\[[^[\]]*\])*)\]\(\s*(?:<(?<angled>[^>]*)>|(?<target>[^)\s]*))(?:\s+"[^"]*")?\s*\)|<[^>\s]+>|(?<![\w/\\.~:-])(?<bare>(?:~|\.{1,2}|[A-Za-z]:)?[^\s`"'<>()[\]{}|*]*[/\\][^\s`"'<>()[\]{}|*]*)/g
+// brackets, a bare word with a slash in it or an extension at its end. The first three are never searched for a bare path.
+const PIECE = /(?<ticks>`+)(?<code>.*?[^`])\k<ticks>(?!`)|!?\[(?<label>(?:[^[\]]|\[[^[\]]*\])*)\]\(\s*(?:<(?<angled>[^>]*)>|(?<target>[^)\s]*))(?:\s+"[^"]*")?\s*\)|<[^>\s]+>|(?<![\p{L}\p{N}_/\\.~:@-])(?<bare>(?:~|\.{1,2}|[A-Za-z]:)?[^\s`"'<>()[\]{}|*]*[/\\][^\s`"'<>()[\]{}|*]*|[\p{L}\p{N}_][\p{L}\p{N}_.-]*\.[\p{L}\p{N}_-]+(?::\d+(?:[:-]\d+)?|#L\d+(?:-L?\d+)?)?)/gu
 
 const FENCE = /^ {0,3}(?:> ?)*(?: *(?:[-*+]|\d+[.)]) +)?\s*(`{3,}|~{3,})/
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s/
@@ -26,12 +29,14 @@ export function pathOf(href: string) {
 type Kind = 'file' | 'dir' | 'other' | undefined
 
 /**
- * `text` with the folders and images it names made links to them, and the addresses of those
+ * `text` with the folders and files it names made links to them, and the addresses of those
  * links; only what `kindOf` finds there. Code blocks are left as they are.
  */
 export async function linkPaths(text: string, cwd: string, home: string, kindOf: (path: string) => Promise<Kind>) {
   const kinds = new Map<string, Promise<Kind>>()
-  const find = async (raw: string, isLink = false) => {
+  const find = async (raw: string, isLink = false): Promise<string | undefined> =>
+    (await look(raw, isLink)) ?? (LINE.test(raw) ? look(raw.replace(LINE, ''), isLink) : undefined)
+  const look = async (raw: string, isLink: boolean) => {
     const path = absolute(raw, cwd, home, isLink)
     if (path === undefined || path === '/') return undefined
     if (!kinds.has(path)) {
@@ -40,7 +45,7 @@ export async function linkPaths(text: string, cwd: string, home: string, kindOf:
     }
     const kind = await kinds.get(path)
 
-    return kind === 'dir' || (kind === 'file' && IMAGE.test(path)) ? path : undefined
+    return kind === 'dir' || kind === 'file' ? path : undefined
   }
   const hrefs = new Set<string>()
   const link = (label: string, path: string) => {
@@ -58,7 +63,7 @@ export async function linkPaths(text: string, cwd: string, home: string, kindOf:
       let piece = match[0]
       if (code !== undefined) {
         const raw = code.trim()
-        const path = /[/\\]/.test(raw) || IMAGE.test(raw) ? await find(raw) : undefined
+        const path = NAMED.test(raw.replace(LINE, '')) ? await find(raw) : undefined
         if (path) piece = link(piece, path)
       } else if (label !== undefined && !piece.startsWith('!')) {
         const path = await find(angled ?? target ?? '', true)

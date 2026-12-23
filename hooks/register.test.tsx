@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { linkPaths, pathOf } from './links'
+import { couldRun } from './open'
 import { imagePaths } from './paths'
 
 test('finds the paths a reply names', () => {
@@ -12,7 +13,7 @@ test('finds the paths a reply names', () => {
   expect(at('/x/a.png and /x/a.png; a.png.bak')).toEqual(['/x/a.png'])
 })
 
-test('makes links of the folders and images that are there, and of nothing else', async () => {
+test('makes links of the folders and files that are there, and of nothing else', async () => {
   const dirs = ['/w/hooks', '/w/src', '/home/u/a b', '/mnt/c/Users', '/tmp', '/w/a(1)']
   const strip = (p: string) => p.replace(/\/$/, '')
   const linked = async (text: string) => (await linkPaths(text, '/w', '/home/u', async p =>
@@ -20,10 +21,12 @@ test('makes links of the folders and images that are there, and of nothing else'
   expect(await linked('In `hooks/`, see /tmp.')).toBe('In [`hooks/`](file:///w/hooks/), see [/tmp](file:///tmp).')
   expect(await linked('- **src/** and `~/a b`')).toBe('- **[src/](file:///w/src/)** and [`~/a b`](file:///home/u/a%20b)')
   expect(await linked('C:\\Users, `a.png` or ./b.png')).toBe('[C:\\Users](file:///mnt/c/Users), [`a.png`](file:///w/a.png) or [./b.png](file:///w/b.png)')
-  expect(await linked('[the code](src/) [x](a.txt)')).toBe('[the code](file:///w/src/) [x](a.txt)')
+  expect(await linked('[the code](src/) [x](a.txt)')).toBe('[the code](file:///w/src/) [x](file:///w/a.txt)')
+  expect(await linked('b.txt, `a.txt:12` and ./b.txt:3-9.')).toBe('[b.txt](file:///w/b.txt), [`a.txt:12`](file:///w/a.txt) and [./b.txt:3-9](file:///w/b.txt).')
+  expect(await linked('[x](a.txt#L4) b.txt:7:1')).toBe('[x](file:///w/a.txt) [b.txt:7:1](file:///w/b.txt)')
   expect(await linked('| `src/` | /tmp |')).toBe('| [`src/`](file:///w/src/) | [/tmp](file:///tmp) |')
   for (const same of [
-    'and/or `cd src/` hooks `src` b.txt / . https://x.com/src/ <https://x.com/tmp> x@y.z:/tmp',
+    'and/or `cd src/` hooks `src` c.txt e.g. Node.js 1.5 v2.b / . https://x.com/src/ <https://x.com/tmp> x@y.z:/tmp me@b.txt',
     '```bash\ncd /tmp\n```', '- a\n  ```\n  cd /tmp\n  ```', 'a\n\n    cd /tmp', '~~~\n/tmp\n```\n/tmp\n~~~', '[r]: /tmp',
   ]) expect(await linked(same)).toBe(same)
   expect(await linked('```\n/tmp\n```\n/tmp')).toBe('```\n/tmp\n```\n[/tmp](file:///tmp)')
@@ -31,6 +34,13 @@ test('makes links of the folders and images that are there, and of nothing else'
   expect(text).toBe('[`a(1)/`](file:///w/a%281%29/)')
   expect(pathOf(hrefs[0]!)).toBe('/w/a(1)/')
   expect(pathOf('https://x.com')).toBeUndefined()
+})
+
+test('knows the files a click could run', () => {
+  for (const p of ['/a/x.exe', '/a/x.JS', '/a/x.ps1', '/a/x.pdf.bat', '/a/x.exe. .', '/a/x.xlsm', '/a/x.txt:s.exe', '/a/x.py', '/a/x.lnk'])
+    expect(couldRun(p)).toBe(true)
+  for (const p of ['/a/x.md', '/a/x.xlsx', '/a/x.pdf', '/a/js', '/a.exe/x.txt', '/a/x.tsx', '/a/Makefile', '/a/x.json', '/a/x.png'])
+    expect(couldRun(p)).toBe(false)
 })
 
 test('draws a hidden preview and opens on press', async ($, on) => {
@@ -174,7 +184,44 @@ test('a click on a folder named in a reply opens it in Windows', async ($, on) =
     requestId: 'm', props: { text: 'It is in `src/`.', isFirstOfReply: true },
   })
   await ui.press({ key: 'reply', link: { href: 'file:///w/src/' } })
+  for (let i = 0; i < 5 && ran.length < 2; i++) await ui.find({ key: 'reply' })
   expect(ran).toEqual(['wslpath -w /w/src/', 'explorer.exe W:\\src'])
+  await ui.unmount()
+})
+
+test('a click opens a file in its program, and asks for one that could run', async ($, on) => {
+  const ran: string[] = []
+  const env: Record<string, string | undefined> = { HOME: '/home/u', WSL_DISTRO_NAME: 'U' }
+  on('env.get', (_, e) => ({ value: env[e.name] }))
+  on('env.set', (_, e) => {
+    env[e.name] = e.value
+
+    return { value: {} }
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: '/w' }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: 0, mtimeMs: 1, isLink: false } }))
+  on('process.run', (_, e) => {
+    ran.push(e.argv.join('|'))
+
+    return { value: { exitCode: 0, stdout: `W:${e.argv.at(-1)}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({
+    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    requestId: 'm', props: { text: 'See `a b.md`, `b.js`, `b c.js` and `b  c.js`.', isFirstOfReply: true },
+  })
+  const click = async (path: string, count: number) => {
+    ran.length = 0
+    await ui.press({ key: 'reply', link: { href: `file://${encodeURI(path)}` } })
+    for (let i = 0; i < 5 && ran.length < count; i++) await ui.find({ key: 'reply' })
+
+    return ran.at(-1)
+  }
+  expect(await click('/w/a b.md', 2)).toBe('explorer.exe|W:/w/a b.md')
+  expect(await click('/w/b.js', 2)).toBe('rundll32.exe|shell32.dll,OpenAs_RunDLL|W:/w/b.js')
+  expect(await click('/w/b c.js', 2)).toBe('rundll32.exe|shell32.dll,OpenAs_RunDLL|W:/w/b|c.js')
+  expect(await click('/w/b  c.js', 2)).toBe('explorer.exe|W:/w')
   await ui.unmount()
 })
 
