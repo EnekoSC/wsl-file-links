@@ -1,4 +1,4 @@
-# Shows pictures in a window by the pointer, for the wsl-image-hover mod. Reads what to show from a
+# Shows pictures in a window by the pointer, for the wsl-file-links mod. Reads what to show from a
 # file: "<number>\n<path>\n", an empty path to hide. Prints "ready <file>", then "shown <number> ..."
 # or "failed <number>", and a "." each second: with no reader left the write fails and it ends.
 param([string]$Token, [string]$Capture, [double]$IdleMinutes = 5)
@@ -98,9 +98,9 @@ $box.BackColor = [System.Drawing.Color]::FromArgb(128, 128, 128)
 $form.Controls.Add($box)
 $null = $form.Handle
 
-$order = Join-Path $env:TEMP "wsl-image-hover-$Token.txt"
+$order = Join-Path $env:TEMP "wsl-file-links-$Token.txt"
 # A killed viewer leaves its file: old ones go here.
-Get-ChildItem $env:TEMP -Filter 'wsl-image-hover-*.txt' -ErrorAction SilentlyContinue |
+Get-ChildItem $env:TEMP -Filter 'wsl-file-links-*.txt' -ErrorAction SilentlyContinue |
   Where-Object { $_.LastWriteTime -lt [DateTime]::Now.AddDays(-1) } | Remove-Item -ErrorAction SilentlyContinue
 [System.IO.File]::WriteAllText($order, "0`n`n")
 $script:last = '0'; $script:path = ''; $script:origin = $null; $script:scale = 1.0
@@ -151,7 +151,7 @@ $timer.add_Tick({
       [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 150
       $graphics = [System.Drawing.Graphics]::FromImage($shot)
       $graphics.CopyFromScreen($place.Location, [System.Drawing.Point]::Empty, $place.Size); $graphics.Dispose()
-      $shot.Save((Join-Path $env:TEMP "wsl-image-hover-$Token-$($lines[0]).png")); $shot.Dispose()
+      $shot.Save((Join-Path $env:TEMP "wsl-file-links-$Token-$($lines[0]).png")); $shot.Dispose()
     }
   } catch { Hide-Window; Say "failed $($lines[0]) $($_.Exception.Message)" }
 })

@@ -57,7 +57,7 @@ test('draws a hidden preview and opens on press', async ($, on) => {
     return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   const ui = await $.ui.mount({
-    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    plugin: 'wsl-file-links', surface: 'terminal', component: 'AssistantMessage',
     requestId: 'm', props: { text: 'see /w/a.png', isFirstOfReply: true },
   })
   expect(await ui.find({ type: 'Raster' })).toBeDefined()
@@ -97,7 +97,7 @@ test('under WSL the pointer on a name shows its file in a window', async ($, on)
     for (let i = 0; i < 5 && !isDone(); i++) await ui.find({ type: 'Client' })
   }
   const ui = await $.ui.mount({
-    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    plugin: 'wsl-file-links', surface: 'terminal', component: 'AssistantMessage',
     requestId: 'm', props: { text: 'see /w/a.png', isFirstOfReply: true },
   })
   expect(await ui.find({ type: 'Raster' })).toBeUndefined()
@@ -148,7 +148,7 @@ test('a window that fails to start once is started again', async ($, on) => {
     for (let i = 0; i < 5 && !isDone(); i++) await ui.find({ type: 'Client' })
   }
   const ui = await $.ui.mount({
-    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    plugin: 'wsl-file-links', surface: 'terminal', component: 'AssistantMessage',
     requestId: 'm', props: { text: 'see /w/a.png', isFirstOfReply: true },
   })
   expect(await ui.find({ type: 'Raster' })).toBeUndefined()
@@ -180,7 +180,7 @@ test('a click on a folder named in a reply opens it in Windows', async ($, on) =
   })
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({
-    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    plugin: 'wsl-file-links', surface: 'terminal', component: 'AssistantMessage',
     requestId: 'm', props: { text: 'It is in `src/`.', isFirstOfReply: true },
   })
   await ui.press({ key: 'reply', link: { href: 'file:///w/src/' } })
@@ -208,7 +208,7 @@ test('a click opens a file in its program, and asks for one that could run', asy
   })
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({
-    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    plugin: 'wsl-file-links', surface: 'terminal', component: 'AssistantMessage',
     requestId: 'm', props: { text: 'See `a b.md`, `b.js`, `b c.js` and `b  c.js`.', isFirstOfReply: true },
   })
   const click = async (path: string, count: number) => {
@@ -233,7 +233,7 @@ test('where links are off by choice the reply is left as it is', async ($, on) =
   on('fs.stat', () => ({ value: { kind: 'dir', size: 0, mtimeMs: 1, isLink: false } }))
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({
-    plugin: 'wsl-image-hover', surface: 'terminal', component: 'AssistantMessage',
+    plugin: 'wsl-file-links', surface: 'terminal', component: 'AssistantMessage',
     requestId: 'm', props: { text: 'It is in `src/`.', isFirstOfReply: true },
   })
   expect(await ui.find({ key: 'reply' })).toBeUndefined()

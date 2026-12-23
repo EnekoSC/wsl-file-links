@@ -74,16 +74,16 @@ async function run($: EngineInterface) {
         } else if (line.startsWith('failed ')) {
           // This one goes to the cells, which read more formats.
           const { path } = sent
-          $.ui.log(`wsl-image-hover: ${line}`, { to: 'debug' })
+          $.ui.log(`wsl-file-links: ${line}`, { to: 'debug' })
           if (path && !failed.has(path)) {
             failed.add(path)
             rest($, () => failed.delete(path))
           }
-        } else if (line !== '.' && line !== '') $.ui.log(`wsl-image-hover: ${line}`, { to: 'debug' })
+        } else if (line !== '.' && line !== '') $.ui.log(`wsl-file-links: ${line}`, { to: 'debug' })
       }
     }
   } catch (error) {
-    $.ui.log(`wsl-image-hover: ${String(error)}`, { to: 'debug' })
+    $.ui.log(`wsl-file-links: ${String(error)}`, { to: 'debug' })
   }
   orders = undefined
   isRunning = false

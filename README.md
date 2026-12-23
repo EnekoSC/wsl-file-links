@@ -1,12 +1,7 @@
-# wsl-image-hover
+# wsl-file-links
 
-A Claude Code mod for WSL. When Claude names image files in a reply, it lists them under that reply:
-
-- **Hover** a name to see the picture, sharp, in a Windows window by the pointer. The window takes no
-  focus and lets clicks through.
-- **Click** a name to open the file in Windows.
-
-It also makes links, in the text of the reply, of the folders and files Claude names that exist. **Click** one:
+A Claude Code mod for WSL. The files and folders Claude names in a reply, where they exist, become links in
+the text itself. **Click** one:
 
 - A folder opens in Windows Explorer.
 - A file opens in the program Windows has for its type. Where there is none, Windows asks which to use.
@@ -16,6 +11,9 @@ It also makes links, in the text of the reply, of the folders and files Claude n
 A line number, as in `src/main.ts:12`, is left out: the file opens at its start. Code blocks are left as they
 are, and so are paths that are not there.
 
+Images are also listed under the reply. **Hover** a name there to see the picture, sharp, in a Windows window
+by the pointer. The window takes no focus and lets clicks through.
+
 The previews are of PNG, JPEG, WebP, GIF and BMP files, by absolute, relative, `~`, `file://` or `C:\` path, up to
 8 per reply.
 
@@ -24,13 +22,13 @@ The previews are of PNG, JPEG, WebP, GIF and BMP files, by absolute, relative, `
 At the prompt of a terminal session:
 
 ```
-/plugin install wsl-image-hover --marketplace EnekoSC/wsl-image-hover
+/plugin install wsl-file-links --marketplace EnekoSC/wsl-file-links
 ```
 
 Answer `y` to add the marketplace, then choose a scope. Or from a shell:
 
 ```
-claude plugin install wsl-image-hover --marketplace EnekoSC/wsl-image-hover
+claude plugin install wsl-file-links --marketplace EnekoSC/wsl-file-links
 ```
 
 ## Needs

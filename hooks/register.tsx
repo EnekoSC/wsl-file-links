@@ -25,7 +25,7 @@ const decoded = new Map<string, Promise<Picture | undefined>>()
 
 async function decode($: EngineInterface, path: string, columns: number, rows: number) {
   const ran = await $.process.run(
-    ['bash', '-c', DECODE, 'wsl-image-hover', path, String(columns), String(rows)],
+    ['bash', '-c', DECODE, 'wsl-file-links', path, String(columns), String(rows)],
     { timeoutMs: 20_000 },
   )
   if (ran.exitCode !== 0) throw new Error(ran.stderr)
@@ -77,7 +77,7 @@ function replaceEngine(drawn: RenderElement, mine: RenderElement): RenderElement
 // Where Claude Code does not know the terminal (tmux, herdr) it writes a link's address beside it and
 // takes no click on it, unless this variable is set. The value is this mod's own: the SessionStart
 // hook in hooks.json unsets that one for the commands Claude runs, and a person's own setting stands.
-const LINKS_ON = 'wsl-image-hover'
+const LINKS_ON = 'wsl-file-links'
 
 async function turnLinksOn($: EngineInterface) {
   if ((await lookForWindows($)) && (await $.env.get('FORCE_HYPERLINK')) === undefined) {
