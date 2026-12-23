@@ -1,0 +1,7 @@
+{
+  "name": "wsl-image-hover",
+  "version": "0.2.1",
+  "description": "Hover an image named in a reply to preview it (a sharp window under WSL); click to open it",
+  "author": { "name": "Eneko Santa Cruz" },
+  "license": "MIT"
+}

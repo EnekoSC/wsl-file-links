@@ -1,0 +1,11 @@
+{
+  "name": "wsl-image-hover",
+  "owner": { "name": "Eneko Santa Cruz" },
+  "plugins": [
+    {
+      "name": "wsl-image-hover",
+      "source": "./",
+      "description": "Hover an image named in a reply to preview it (a sharp window under WSL); click to open it"
+    }
+  ]
+}
